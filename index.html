@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PICA Master — Problem Identification & Action Plan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .print-card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
+    }
+    .kanban-col { min-height: 420px; }
+    .drag-over { outline: 2px dashed #3b82f6; background-color: rgba(59, 130, 246, 0.06); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen">
+
+  <!-- Loading Overlay -->
+  <div id="loader" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center hidden">
+    <div class="bg-white dark:bg-slate-900 px-6 py-4 rounded-xl shadow-xl flex items-center gap-3 border border-slate-200 dark:border-slate-800">
+      <i class="fa-solid fa-circle-notch fa-spin text-brand-600 text-xl"></i>
+      <span id="loaderText" class="font-medium text-sm">Menyinkronkan ke Google Sheets...</span>
+    </div>
+  </div>
+
+  <!-- Navbar -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-sm">
+          <i class="fa-solid fa-clipboard-check text-lg"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight tracking-tight">PICA Master</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Problem Identification & Corrective Action Plan</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="handleLoadSample()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Isi data simulasi">
+          <i class="fa-solid fa-wand-magic-sparkles mr-1 text-amber-500"></i> Simulasi
+        </button>
+        <button onclick="exportToCSV()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i class="fa-solid fa-file-csv mr-1 text-emerald-600"></i> CSV
+        </button>
+        <button onclick="window.print()" class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition hidden sm:inline-flex items-center">
+          <i class="fa-solid fa-print mr-1 text-slate-500"></i> Cetak
+        </button>
+        <button onclick="toggleTheme()" class="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Ganti Tema">
+          <i id="themeIcon" class="fa-solid fa-moon text-slate-600 dark:text-amber-400"></i>
+        </button>
+        <button onclick="openModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition flex items-center gap-1.5">
+          <i class="fa-solid fa-plus"></i> Tambah PICA
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs print-card">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium">
+          <span>TOTAL PICA</span>
+          <i class="fa-solid fa-layer-group text-brand-500"></i>
+        </div>
+        <div id="kpiTotal" class="text-2xl font-bold mt-2">0</div>
+        <div id="kpiRate" class="text-xs text-emerald-600 dark:text-emerald-400 mt-1">0% Completion Rate</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs print-card">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium">
+          <span>OPEN</span>
+          <i class="fa-solid fa-folder-open text-amber-500"></i>
+        </div>
+        <div id="kpiOpen" class="text-2xl font-bold mt-2 text-amber-600 dark:text-amber-400">0</div>
+        <div class="text-xs text-slate-400 mt-1">Menunggu eksekusi</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs print-card">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium">
+          <span>IN PROGRESS</span>
+          <i class="fa-solid fa-spinner text-blue-500"></i>
+        </div>
+        <div id="kpiProgress" class="text-2xl font-bold mt-2 text-blue-600 dark:text-blue-400">0</div>
+        <div class="text-xs text-slate-400 mt-1">Sedang dikerjakan</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs print-card">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium">
+          <span>CLOSED</span>
+          <i class="fa-solid fa-circle-check text-emerald-500"></i>
+        </div>
+        <div id="kpiClosed" class="text-2xl font-bold mt-2 text-emerald-600 dark:text-emerald-400">0</div>
+        <div class="text-xs text-slate-400 mt-1">Selesai &amp; terverifikasi</div>
+      </div>
+
+      <div class="col-span-2 lg:col-span-1 bg-rose-50/70 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 shadow-xs print-card">
+        <div class="flex items-center justify-between text-rose-600 dark:text-rose-400 text-xs font-semibold">
+          <span>OVERDUE ALERT</span>
+          <i class="fa-solid fa-triangle-exclamation animate-pulse"></i>
+        </div>
+        <div id="kpiOverdue" class="text-2xl font-bold mt-2 text-rose-600 dark:text-rose-400">0</div>
+        <div class="text-xs text-rose-500/80 mt-1">Melewati batas waktu</div>
+      </div>
+    </section>
+
+    <!-- Kesimpulan -->
+    <section id="conclusionSection" class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs print-card space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center">
+            <i class="fa-solid fa-pen-to-square"></i>
+          </div>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold">Kesimpulan</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Tulis dan simpan catatan kesimpulan untuk setiap kasus PICA</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg self-start sm:self-auto no-print">
+          <button id="btnConcAll" onclick="setConclusionFilter('ALL')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white dark:bg-slate-700 shadow-xs transition">
+            Semua (<span id="concCountAll">0</span>)
+          </button>
+          <button id="btnConcActive" onclick="setConclusionFilter('ACTIVE')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-300 transition">
+            Aktif (<span id="concCountActive">0</span>)
+          </button>
+          <button id="btnConcClosed" onclick="setConclusionFilter('CLOSED')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-300 transition">
+            Closed (<span id="concCountClosed">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <div id="perCaseConclusionList" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
+    </section>
+
+    <!-- Charts Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 no-print">
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <h2 class="text-sm font-semibold mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-chart-pie text-brand-600"></i> Distribusi Status Action Plan
+        </h2>
+        <div class="h-52 flex items-center justify-center">
+          <canvas id="statusChart"></canvas>
+        </div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <h2 class="text-sm font-semibold mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-chart-column text-brand-600"></i> Analisis Akar Masalah (Metode 5M)
+        </h2>
+        <div class="h-52">
+          <canvas id="categoryChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toolbar: Search, Filter & View Switcher -->
+    <section class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center no-print">
+      <div class="flex flex-1 flex-wrap gap-2">
+        <div class="relative flex-1 min-w-[200px]">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input id="searchInput" oninput="renderApp()" type="text" placeholder="Cari masalah, akar penyebab, PIC, kesimpulan..." class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <select id="filterCategory" onchange="renderApp()" class="px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+          <option value="ALL">Semua Kategori 5M</option>
+          <option value="Man">Man (Manusia)</option>
+          <option value="Machine">Machine (Mesin/Sistem)</option>
+          <option value="Method">Method (Metode/SOP)</option>
+          <option value="Material">Material (Bahan/Data)</option>
+          <option value="Environment">Environment (Lingkungan)</option>
+        </select>
+        <select id="filterStatus" onchange="renderApp()" class="px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+          <option value="ALL">Semua Status</option>
+          <option value="Open">Open</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Closed">Closed</option>
+          <option value="OVERDUE">Overdue Saja</option>
+        </select>
+        <select id="filterPriority" onchange="renderApp()" class="px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+          <option value="ALL">Semua Prioritas</option>
+          <option value="Critical">Critical</option>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
+        </select>
+      </div>
+
+      <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg self-end md:self-auto">
+        <button id="btnTableView" onclick="switchView('table')" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-slate-700 shadow-xs transition">
+          <i class="fa-solid fa-table-list mr-1"></i> Tabel PICA
+        </button>
+        <button id="btnKanbanView" onclick="switchView('kanban')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 dark:text-slate-300 transition">
+          <i class="fa-solid fa-columns mr-1"></i> Kanban Board
+        </button>
+      </div>
+    </section>
+
+    <!-- Table View -->
+    <section id="tableView" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden print-card">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-100/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 uppercase text-[11px] tracking-wider">
+              <th class="p-3.5 font-semibold">Problem &amp; Kategori 5M</th>
+              <th class="p-3.5 font-semibold">Root Cause (5 Whys)</th>
+              <th class="p-3.5 font-semibold">Corrective &amp; Preventive Action</th>
+              <th class="p-3.5 font-semibold">PIC &amp; Due Date</th>
+              <th class="p-3.5 font-semibold">Progres Action</th>
+              <th class="p-3.5 font-semibold">Status</th>
+              <th class="p-3.5 font-semibold text-right no-print">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="picaTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden p-12 text-center">
+        <div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400 mb-3">
+          <i class="fa-solid fa-folder-open text-xl"></i>
+        </div>
+        <h3 class="font-semibold text-sm">Belum ada data PICA ditemukan</h3>
+        <p class="text-xs text-slate-500 mt-1">Klik "Tambah PICA" untuk membuat analisis baru atau muat data simulasi.</p>
+      </div>
+    </section>
+
+    <!-- Kanban View -->
+    <section id="kanbanView" class="hidden grid grid-cols-1 md:grid-cols-3 gap-4 no-print">
+      <div class="bg-slate-100/70 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 kanban-col"
+           ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="dropCard(event, 'Open')">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="font-bold text-xs uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Open
+          </span>
+          <span id="countKanbanOpen" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">0</span>
+        </div>
+        <div id="kanbanOpen" class="space-y-3"></div>
+      </div>
+
+      <div class="bg-slate-100/70 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 kanban-col"
+           ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="dropCard(event, 'In Progress')">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="font-bold text-xs uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> In Progress
+          </span>
+          <span id="countKanbanProgress" class="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">0</span>
+        </div>
+        <div id="kanbanProgress" class="space-y-3"></div>
+      </div>
+
+      <div class="bg-slate-100/70 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 kanban-col"
+           ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="dropCard(event, 'Closed')">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <span class="font-bold text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Closed
+          </span>
+          <span id="countKanbanClosed" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">0</span>
+        </div>
+        <div id="kanbanClosed" class="space-y-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Form PICA & Asisten 5 Whys -->
+  <div id="picaModal" class="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs hidden overflow-y-auto p-4">
+    <div class="max-w-3xl mx-auto my-6 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base sm:text-lg">Tambah Analisis PICA Baru</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="picaForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-5 text-xs sm:text-sm">
+        <input type="hidden" id="itemId" />
+        <input type="hidden" id="itemCreatedAt" />
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label class="block font-semibold mb-1">1. Problem Identification (Identifikasi Masalah) *</label>
+            <input id="fProblem" required type="text" placeholder="Contoh: Reject kemasan bocor meningkat 12% di Line A" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Kategori 5M *</label>
+            <select id="fCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+              <option value="Man">Man (Manusia)</option>
+              <option value="Machine">Machine (Mesin/Sistem)</option>
+              <option value="Method">Method (Metode/SOP)</option>
+              <option value="Material">Material (Bahan/Data)</option>
+              <option value="Environment">Environment (Lingkungan)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-900/60 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-magnifying-glass-chart"></i> Asisten Analisis Akar Masalah (5 Whys)
+            </span>
+            <button type="button" onclick="applyWhy5ToRoot()" class="text-xs px-2.5 py-1 rounded bg-brand-600 text-white hover:bg-brand-700 transition">
+              Salin Why Terakhir ke Root Cause
+            </button>
+          </div>
+          <div class="grid grid-cols-1 gap-2">
+            <input id="why1" type="text" placeholder="Why 1: Mengapa masalah ini terjadi?" class="w-full px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            <input id="why2" type="text" placeholder="Why 2: Mengapa penyebab di atas bisa terjadi?" class="w-full px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            <input id="why3" type="text" placeholder="Why 3: Apa pemicu di balik kondisi tersebut?" class="w-full px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            <input id="why4" type="text" placeholder="Why 4: Mengapa sistem/kontrol belum mencegahnya?" class="w-full px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            <input id="why5" type="text" placeholder="Why 5: Akar masalah terdalam (Root Cause)..." class="w-full px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold mb-1">2. Kesimpulan Root Cause (Akar Masalah) *</label>
+          <textarea id="fRootCause" required rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block font-semibold mb-1">3. Corrective Action (Tindakan Perbaikan) *</label>
+            <textarea id="fCorrective" required rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">4. Preventive Action (Pencegahan Permanen)</label>
+            <textarea id="fPreventive" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div>
+            <label class="block font-semibold mb-1">PIC *</label>
+            <input id="fPic" required type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Due Date *</label>
+            <input id="fDueDate" required type="date" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Prioritas</label>
+            <select id="fPriority" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium" selected>Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Status</label>
+            <select id="fStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="font-semibold">5. Checklist Langkah Action Plan (Opsional)</label>
+            <button type="button" onclick="addChecklistInput()" class="text-xs text-brand-600 dark:text-brand-400 font-semibold hover:underline">
+              + Tambah Langkah
+            </button>
+          </div>
+          <div id="modalChecklistContainer" class="space-y-2"></div>
+        </div>
+
+        <div>
+          <label class="block font-semibold mb-1">6. Kesimpulan (Opsional)</label>
+          <textarea id="fConclusion" rows="3" placeholder="Tulis kesimpulan evaluasi, hasil trial, atau keputusan akhir kasus ini..." class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold shadow-xs">Simpan ke Google Sheets</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let picaList = [];
+    let currentView = 'table';
+    let conclusionFilter = 'ALL';
+    let statusChartInstance = null;
+    let categoryChartInstance = null;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (localStorage.getItem('pica_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('themeIcon').className = 'fa-solid fa-sun text-amber-400';
+      }
+      fetchDataFromServer();
+    });
+
+    function showLoader(show, text = 'Menyinkronkan ke Google Sheets...') {
+      const el = document.getElementById('loader');
+      document.getElementById('loaderText').textContent = text;
+      el.classList.toggle('hidden', !show);
+    }
+
+    function fetchDataFromServer() {
+      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+        handleLoadSample();
+        return;
+      }
+      showLoader(true, 'Memuat data dari Google Sheets...');
+      google.script.run
+        .withSuccessHandler(data => {
+          picaList = data || [];
+          renderApp();
+          showLoader(false);
+        })
+        .withFailureHandler(err => {
+          showLoader(false);
+          alert('Gagal memuat data: ' + (err && err.message ? err.message : err));
+        })
+        .getAllPica();
+    }
+
+    function handleLoadSample() {
+      picaList = [
+        {
+          id: 'PICA-1798071286955',
+          problem: 'DMPN 034 kurang soft dibandingkan dengan original',
+          category: 'Method',
+          rootCause: 'Tidak ada penambahan softener pada proses pencelupan',
+          whys: ['pada proses tidak ada penambahan softener', 'penggantian softener dari TWM menjadi QM', '', '', ''],
+          corrective: 'Perlu penambahan softener',
+          preventive: 'Perlu distandarisasikan di proses',
+          pic: 'Taufik',
+          dueDate: '2026-12-29',
+          priority: 'Medium',
+          status: 'In Progress',
+          checklist: [{ done: false, text: 'Test penambahan softener di proses pencelupan resep TWM 2% owf' }],
+          conclusion: ''
+        },
+        {
+          id: 'PICA-1798080345262',
+          problem: 'Kain di Mitra Satin setelah jadi lab dip cek lampu UV ada optik bright',
+          category: 'Material',
+          rootCause: 'Material benang mengandung OBA',
+          whys: ['', '', '', '', ''],
+          corrective: 'Proses scouring tidak memakai Peroksida',
+          preventive: 'Pengecekan OBA di kain greige',
+          pic: 'Deni',
+          dueDate: '2026-12-25',
+          priority: 'High',
+          status: 'Closed',
+          checklist: [
+            { done: true, text: 'Test proses scouring dengan/tanpa peroksida' },
+            { done: true, text: 'Bandingkan hasil dengan lampu UV' }
+          ],
+          conclusion: 'Terbukti efek optik bright berasal dari OBA pada benang; sudah distandarisasi cek greige sebelum trial.'
+        },
+        {
+          id: 'PICA-1798184063951',
+          problem: 'Water absorbancy item gemini masih fail (target < 5 detik)',
+          category: 'Material',
+          rootCause: 'Kontruksi kain dan material yarn',
+          whys: ['Pemilihan chemical quick dry kurang tepat', 'Kontruksi kain dan material yarn', '', '', ''],
+          corrective: 'Pemilihan chemical quick dry yang tepat',
+          preventive: 'Test chemical terhadap material sebelum uji',
+          pic: 'Deni',
+          dueDate: '2026-12-29',
+          priority: 'Critical',
+          status: 'In Progress',
+          checklist: [
+            { done: true, text: 'Cari chemical ke supplier Tranfar' },
+            { done: true, text: 'Kerjasama test dengan NICa' },
+            { done: true, text: 'Chemical ke supplier Jintex' },
+            { done: false, text: 'Test di lab membandingkan beberapa supplier' }
+          ],
+          conclusion: ''
+        }
+      ];
+      renderApp();
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      localStorage.setItem('pica_theme', isDark ? 'dark' : 'light');
+      document.getElementById('themeIcon').className = isDark
+        ? 'fa-solid fa-sun text-amber-400'
+        : 'fa-solid fa-moon text-slate-600';
+      updateCharts();
+    }
+
+    function switchView(view) {
+      currentView = view;
+      const isTable = view === 'table';
+      document.getElementById('tableView').classList.toggle('hidden', !isTable);
+      document.getElementById('kanbanView').classList.toggle('hidden', isTable);
+
+      document.getElementById('btnTableView').className = isTable
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-slate-700 shadow-xs transition'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 dark:text-slate-300 transition';
+      document.getElementById('btnKanbanView').className = !isTable
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-slate-700 shadow-xs transition'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 dark:text-slate-300 transition';
+    }
+
+    function setConclusionFilter(filter) {
+      conclusionFilter = filter;
+      const activeCls = 'px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white dark:bg-slate-700 shadow-xs transition';
+      const inactiveCls = 'px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 dark:text-slate-300 transition';
+      document.getElementById('btnConcAll').className = filter === 'ALL' ? activeCls : inactiveCls;
+      document.getElementById('btnConcActive').className = filter === 'ACTIVE' ? activeCls : inactiveCls;
+      document.getElementById('btnConcClosed').className = filter === 'CLOSED' ? activeCls : inactiveCls;
+      updatePerCaseConclusion();
+    }
+
+    function getTodayString() {
+      const today = new Date();
+      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    }
+
+    function isOverdue(item) {
+      if (!item.dueDate || item.status === 'Closed') return false;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const due = new Date(item.dueDate + 'T00:00:00');
+      return due < today;
+    }
+
+    function getFilteredData() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const cat = document.getElementById('filterCategory').value;
+      const st = document.getElementById('filterStatus').value;
+      const pr = document.getElementById('filterPriority').value;
+
+      return picaList.filter(item => {
+        const matchQuery = !q || [item.problem, item.rootCause, item.corrective, item.preventive, item.pic, item.conclusion]
+          .some(v => (v || '').toLowerCase().includes(q));
+        const matchCat = cat === 'ALL' || item.category === cat;
+        const matchPr = pr === 'ALL' || item.priority === pr;
+        let matchSt = true;
+        if (st === 'OVERDUE') matchSt = isOverdue(item);
+        else if (st !== 'ALL') matchSt = item.status === st;
+
+        return matchQuery && matchCat && matchPr && matchSt;
+      });
+    }
+
+    function renderApp() {
+      updateKPIs();
+      updatePerCaseConclusion();
+      updateCharts();
+      const filtered = getFilteredData();
+      renderTable(filtered);
+      renderKanban(filtered);
+    }
+
+    function updateKPIs() {
+      const total = picaList.length;
+      const open = picaList.filter(i => i.status === 'Open').length;
+      const prog = picaList.filter(i => i.status === 'In Progress').length;
+      const closed = picaList.filter(i => i.status === 'Closed').length;
+      const overdue = picaList.filter(i => isOverdue(i)).length;
+      const rate = total ? Math.round((closed / total) * 100) : 0;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiRate').textContent = `${rate}% Completion Rate`;
+      document.getElementById('kpiOpen').textContent = open;
+      document.getElementById('kpiProgress').textContent = prog;
+      document.getElementById('kpiClosed').textContent = closed;
+      document.getElementById('kpiOverdue').textContent = overdue;
+    }
+
+    function updatePerCaseConclusion() {
+      const container = document.getElementById('perCaseConclusionList');
+      const activeList = picaList.filter(i => i.status !== 'Closed');
+      const closedList = picaList.filter(i => i.status === 'Closed');
+
+      document.getElementById('concCountAll').textContent = picaList.length;
+      document.getElementById('concCountActive').textContent = activeList.length;
+      document.getElementById('concCountClosed').textContent = closedList.length;
+
+      let list = picaList;
+      if (conclusionFilter === 'ACTIVE') list = activeList;
+      else if (conclusionFilter === 'CLOSED') list = closedList;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full p-6 text-center text-xs text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
+            Tidak ada kasus PICA pada kategori kesimpulan ini.
+          </div>
+        `;
+        return;
+      }
+
+      const todayStr = getTodayString();
+
+      container.innerHTML = list.map((item, idx) => {
+        const pct = calcProgress(item);
+        const overdue = isOverdue(item);
+        const isDueToday = item.status !== 'Closed' && item.dueDate === todayStr;
+        const borderAccent = item.status === 'Closed'
+          ? 'border-l-4 border-l-emerald-500'
+          : overdue
+            ? 'border-l-4 border-l-rose-500'
+            : isDueToday
+              ? 'border-l-4 border-l-amber-500'
+              : 'border-l-4 border-l-brand-500';
+
+        const deadlineBadge = item.status === 'Closed'
+          ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Tuntas</span>`
+          : overdue
+            ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Overdue (${item.dueDate})</span>`
+            : isDueToday
+              ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">Jatuh Tempo Hari Ini</span>`
+              : `<span class="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Due: ${item.dueDate || '-'}</span>`;
+
+        return `
+          <article class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 ${borderAccent} flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-bold text-slate-400">#${idx + 1}</span>
+                  <span class="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold">${escapeHtml(item.category)}</span>
+                  ${getPriorityBadge(item.priority)}
+                  ${deadlineBadge}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${getStatusBadge(item.status)}
+                  <button onclick="editItem('${item.id}')" class="p-1 text-slate-400 hover:text-brand-600 text-xs no-print" title="Edit Kasus">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </button>
+                </div>
+              </div>
+
+              <h3 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug">
+                ${escapeHtml(item.problem)}
+              </h3>
+
+              <div class="space-y-1.5 no-print">
+                <textarea id="concInput-${item.id}" rows="3" placeholder="Tulis kesimpulan untuk kasus ini..."
+                  class="w-full text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900/90 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">${escapeHtml(item.conclusion || '')}</textarea>
+                <div class="flex items-center justify-between gap-2">
+                  <span id="concSaved-${item.id}" class="text-[10px] text-slate-400">${item.conclusion ? 'Tersimpan' : 'Belum diisi'}</span>
+                  <button type="button" onclick="saveManualConclusion('${item.id}')"
+                    class="px-3 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold transition">
+                    Simpan Kesimpulan
+                  </button>
+                </div>
+              </div>
+
+              <p class="hidden print:block text-xs text-slate-700 bg-white p-2.5 rounded border border-slate-200">
+                ${escapeHtml(item.conclusion || '-')}
+              </p>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <span><i class="fa-solid fa-user-check mr-1 text-brand-500"></i>PIC: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(item.pic)}</strong></span>
+              <div class="flex items-center gap-2">
+                <div class="w-20 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="h-full ${item.status === 'Closed' ? 'bg-emerald-500' : 'bg-brand-600'}" style="width:${pct}%"></div>
+                </div>
+                <span class="font-semibold">${pct}%</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function saveManualConclusion(id) {
+      const textarea = document.getElementById('concInput-' + id);
+      if (!textarea) return;
+      const text = textarea.value.trim();
+      const item = picaList.find(i => i.id === id);
+      if (!item) return;
+
+      item.conclusion = text;
+      const statusEl = document.getElementById('concSaved-' + id);
+      if (statusEl) statusEl.textContent = 'Menyimpan...';
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(() => {
+            if (statusEl) {
+              statusEl.textContent = 'Tersimpan ke Sheets';
+              statusEl.className = 'text-[10px] text-emerald-600 dark:text-emerald-400 font-medium';
+            }
+          })
+          .withFailureHandler(err => {
+            if (statusEl) {
+              statusEl.textContent = 'Gagal simpan';
+              statusEl.className = 'text-[10px] text-rose-600';
+            }
+            alert('Gagal menyimpan kesimpulan: ' + (err && err.message ? err.message : err));
+          })
+          .updatePicaConclusion(id, text);
+      } else if (statusEl) {
+        statusEl.textContent = 'Tersimpan (lokal/simulasi)';
+        statusEl.className = 'text-[10px] text-emerald-600 dark:text-emerald-400 font-medium';
+      }
+    }
+
+    function updateCharts() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#475569';
+
+      const open = picaList.filter(i => i.status === 'Open').length;
+      const prog = picaList.filter(i => i.status === 'In Progress').length;
+      const closed = picaList.filter(i => i.status === 'Closed').length;
+
+      if (statusChartInstance) statusChartInstance.destroy();
+      statusChartInstance = new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Open', 'In Progress', 'Closed'],
+          datasets: [{ data: [open, prog, closed], backgroundColor: ['#f59e0b', '#3b82f6', '#10b981'], borderWidth: 0 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'right', labels: { color: textColor, font: { size: 11 } } } }
+        }
+      });
+
+      const cats = ['Man', 'Machine', 'Method', 'Material', 'Environment'];
+      const catCounts = cats.map(c => picaList.filter(i => i.category === c).length);
+
+      if (categoryChartInstance) categoryChartInstance.destroy();
+      categoryChartInstance = new Chart(document.getElementById('categoryChart'), {
+        type: 'bar',
+        data: {
+          labels: cats,
+          datasets: [{ label: 'Jumlah Kasus', data: catCounts, backgroundColor: '#2563eb', borderRadius: 6 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor } },
+            x: { ticks: { color: textColor } }
+          }
+        }
+      });
+    }
+
+    function getPriorityBadge(priority) {
+      const map = {
+        Critical: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+        High: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
+        Medium: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+        Low: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+      };
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${map[priority] || map.Medium}">${priority}</span>`;
+    }
+
+    function getStatusBadge(status) {
+      const map = {
+        Open: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+        'In Progress': 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+        Closed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+      };
+      return `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${map[status] || map.Open}">${status}</span>`;
+    }
+
+    function calcProgress(item) {
+      if (!item.checklist || item.checklist.length === 0) {
+        return item.status === 'Closed' ? 100 : item.status === 'In Progress' ? 50 : 0;
+      }
+      const done = item.checklist.filter(c => c.done).length;
+      return Math.round((done / item.checklist.length) * 100);
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('picaTableBody');
+      const empty = document.getElementById('emptyState');
+
+      if (data.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = data.map(item => {
+        const overdue = isOverdue(item);
+        const pct = calcProgress(item);
+        const checklistHtml = (item.checklist || []).map((c, idx) => `
+          <label class="flex items-start gap-1.5 text-[11px] cursor-pointer mt-1">
+            <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleSubTask('${item.id}', ${idx})" class="mt-0.5 rounded text-brand-600" />
+            <span class="${c.done ? 'line-through text-slate-400' : ''}">${escapeHtml(c.text)}</span>
+          </label>
+        `).join('');
+
+        return `
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition align-top">
+            <td class="p-3.5 max-w-xs">
+              <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+                <span class="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-[10px] font-semibold">${item.category}</span>
+                ${getPriorityBadge(item.priority)}
+              </div>
+              <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(item.problem)}</div>
+            </td>
+            <td class="p-3.5 max-w-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.rootCause)}</td>
+            <td class="p-3.5 max-w-xs space-y-1">
+              <div><span class="font-semibold text-[11px] text-brand-600">CA:</span> ${escapeHtml(item.corrective)}</div>
+              <div class="text-slate-500 dark:text-slate-400"><span class="font-semibold text-[11px]">PA:</span> ${escapeHtml(item.preventive || '-')}</div>
+              ${item.conclusion ? `<div class="text-[11px] text-emerald-700 dark:text-emerald-300 pt-1"><strong>Kesimpulan:</strong> ${escapeHtml(item.conclusion)}</div>` : ''}
+            </td>
+            <td class="p-3.5 whitespace-nowrap">
+              <div class="font-medium">${escapeHtml(item.pic)}</div>
+              <div class="text-xs ${overdue ? 'text-rose-600 font-bold' : 'text-slate-500'}">${item.dueDate || '-'} ${overdue ? '(Overdue)' : ''}</div>
+            </td>
+            <td class="p-3.5 min-w-[170px]">
+              <div class="flex items-center justify-between text-[11px] mb-1">
+                <span>${pct}%</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div class="h-full bg-brand-600" style="width:${pct}%"></div>
+              </div>
+              ${checklistHtml}
+            </td>
+            <td class="p-3.5 whitespace-nowrap">${getStatusBadge(item.status)}</td>
+            <td class="p-3.5 text-right whitespace-nowrap no-print">
+              <button onclick="editItem('${item.id}')" class="px-2 py-1 text-xs rounded hover:bg-slate-200/70 dark:hover:bg-slate-800" title="Edit">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button onclick="deleteItem('${item.id}')" class="px-2 py-1 text-xs text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/50" title="Hapus">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderKanban(data) {
+      const cols = { Open: [], 'In Progress': [], Closed: [] };
+      data.forEach(item => {
+        if (cols[item.status]) cols[item.status].push(item);
+      });
+
+      const renderCol = (elId, countId, list) => {
+        document.getElementById(countId).textContent = list.length;
+        document.getElementById(elId).innerHTML = list.map(item => `
+          <div draggable="true" ondragstart="dragCard(event, '${item.id}')"
+               class="bg-white dark:bg-slate-800 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-xs cursor-grab space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-700">${item.category}</span>
+              ${getPriorityBadge(item.priority)}
+            </div>
+            <div class="font-semibold text-xs leading-snug">${escapeHtml(item.problem)}</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+              <span><i class="fa-solid fa-user mr-1"></i>${escapeHtml(item.pic)}</span>
+              <span>${item.dueDate || '-'}</span>
+            </div>
+          </div>
+        `).join('');
+      };
+
+      renderCol('kanbanOpen', 'countKanbanOpen', cols.Open);
+      renderCol('kanbanProgress', 'countKanbanProgress', cols['In Progress']);
+      renderCol('kanbanClosed', 'countKanbanClosed', cols.Closed);
+    }
+
+    function dragCard(ev, id) { ev.dataTransfer.setData('text/plain', id); }
+    function allowDrop(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drag-over'); }
+    function leaveDrop(ev) { ev.currentTarget.classList.remove('drag-over'); }
+    function dropCard(ev, newStatus) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove('drag-over');
+      const id = ev.dataTransfer.getData('text/plain');
+      const item = picaList.find(i => i.id === id);
+      if (!item || item.status === newStatus) return;
+      item.status = newStatus;
+      renderApp();
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run.updatePicaStatus(id, newStatus);
+      }
+    }
+
+    function toggleSubTask(id, idx) {
+      const item = picaList.find(i => i.id === id);
+      if (!item || !item.checklist || !item.checklist[idx]) return;
+      item.checklist[idx].done = !item.checklist[idx].done;
+      renderApp();
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run.savePica(item);
+      }
+    }
+
+    function openModal(item = null) {
+      const form = document.getElementById('picaForm');
+      form.reset();
+      document.getElementById('modalChecklistContainer').innerHTML = '';
+      document.getElementById('modalTitle').textContent = item ? 'Edit Analisis PICA' : 'Tambah Analisis PICA Baru';
+      document.getElementById('itemId').value = item ? item.id : '';
+      document.getElementById('itemCreatedAt').value = item ? (item.createdAt || '') : '';
+
+      if (item) {
+        document.getElementById('fProblem').value = item.problem || '';
+        document.getElementById('fCategory').value = item.category || 'Method';
+        const whys = Array.isArray(item.whys) ? item.whys : [];
+        ['why1', 'why2', 'why3', 'why4', 'why5'].forEach((id, i) => {
+          document.getElementById(id).value = whys[i] || '';
+        });
+        document.getElementById('fRootCause').value = item.rootCause || '';
+        document.getElementById('fCorrective').value = item.corrective || '';
+        document.getElementById('fPreventive').value = item.preventive || '';
+        document.getElementById('fPic').value = item.pic || '';
+        document.getElementById('fDueDate').value = item.dueDate || '';
+        document.getElementById('fPriority').value = item.priority || 'Medium';
+        document.getElementById('fStatus').value = item.status || 'Open';
+        document.getElementById('fConclusion').value = item.conclusion || '';
+        (item.checklist || []).forEach(c => addChecklistInput(c.text, c.done));
+      } else {
+        document.getElementById('fCategory').value = 'Method';
+        document.getElementById('fPriority').value = 'Medium';
+        document.getElementById('fStatus').value = 'Open';
+      }
+
+      document.getElementById('picaModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('fProblem').focus(), 50);
+    }
+
+    function closeModal() { document.getElementById('picaModal').classList.add('hidden'); }
+    function editItem(id) { const item = picaList.find(i => i.id === id); if (item) openModal(item); }
+    function deleteItem(id) {
+      picaList = picaList.filter(i => i.id !== id);
+      renderApp();
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run.deletePica(id);
+      }
+    }
+
+    function addChecklistInput(text = '', done = false) {
+      const container = document.getElementById('modalChecklistContainer');
+      const div = document.createElement('div');
+      div.className = 'flex items-center gap-2 checklist-row';
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = Boolean(done);
+      chk.className = 'chk-done rounded';
+
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = text || '';
+      inp.placeholder = 'Langkah tindak lanjut...';
+      inp.className = 'chk-text flex-1 px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Hapus';
+      btn.className = 'text-rose-500 text-xs px-2';
+      btn.onclick = () => div.remove();
+
+      div.appendChild(chk);
+      div.appendChild(inp);
+      div.appendChild(btn);
+      container.appendChild(div);
+    }
+
+    function applyWhy5ToRoot() {
+      const val = ['why5', 'why4', 'why3', 'why2', 'why1']
+        .map(id => document.getElementById(id).value.trim())
+        .find(Boolean);
+      if (val) document.getElementById('fRootCause').value = val;
+    }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const existingId = document.getElementById('itemId').value.trim();
+      const existingCreatedAt = document.getElementById('itemCreatedAt').value.trim();
+
+      const checklist = Array.from(document.querySelectorAll('.checklist-row')).map(row => ({
+        done: row.querySelector('.chk-done').checked,
+        text: row.querySelector('.chk-text').value.trim()
+      })).filter(c => c.text);
+
+      const payload = {
+        id: existingId || ('PICA-' + Date.now()),
+        createdAt: existingCreatedAt || new Date().toISOString(),
+        problem: document.getElementById('fProblem').value.trim(),
+        category: document.getElementById('fCategory').value,
+        whys: ['why1', 'why2', 'why3', 'why4', 'why5'].map(id => document.getElementById(id).value.trim()),
+        rootCause: document.getElementById('fRootCause').value.trim(),
+        corrective: document.getElementById('fCorrective').value.trim(),
+        preventive: document.getElementById('fPreventive').value.trim(),
+        pic: document.getElementById('fPic').value.trim(),
+        dueDate: document.getElementById('fDueDate').value,
+        priority: document.getElementById('fPriority').value,
+        status: document.getElementById('fStatus').value,
+        checklist,
+        conclusion: document.getElementById('fConclusion').value.trim()
+      };
+
+      const prevList = picaList.slice();
+      const idx = picaList.findIndex(i => i.id === payload.id);
+      if (idx >= 0) picaList[idx] = payload;
+      else picaList.unshift(payload);
+
+      closeModal();
+      renderApp();
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        showLoader(true, 'Menyimpan ke Google Sheets...');
+        google.script.run
+          .withSuccessHandler(res => {
+            showLoader(false);
+            if (res && res.success === false) {
+              picaList = prevList;
+              renderApp();
+              alert('Gagal simpan: ' + (res.message || 'Unknown error'));
+            }
+          })
+          .withFailureHandler(err => {
+            showLoader(false);
+            picaList = prevList;
+            renderApp();
+            alert('Gagal simpan ke Google Sheets: ' + (err && err.message ? err.message : err));
+          })
+          .savePica(payload);
+      }
+    }
+
+    function exportToCSV() {
+      const headers = ['ID', 'Problem', 'Category', 'RootCause', 'Corrective', 'Preventive', 'PIC', 'DueDate', 'Priority', 'Status', 'Conclusion'];
+      const rows = picaList.map(i => headers.map(h => `"${String(i[h.charAt(0).toLowerCase() + h.slice(1)] || '').replace(/"/g, '""')}"`).join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'PICA_Master_Export.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
